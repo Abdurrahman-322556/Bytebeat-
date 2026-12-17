@@ -1,1 +1,751 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Bytebeat Player</title>
+  <style>
+    :root {
+      --bg: #0f1115;
+      --panel: #181b22;
+      --border: #2c313c;
+      --accent: #4af626;
+      --text: #e6e6e6;
+      --muted: #8892a0;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 20px;
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Consolas', 'Courier New', monospace;
+      display: flex;
+      justify-content: center;
+    }
+    .container {
+      width: 100%;
+      max-width: 880px;
+    }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 12px;
+    }
+    h1 {
+      margin: 0;
+      font-size: 20px;
+      color: var(--accent);
+    }
+    #status {
+      font-size: 13px;
+      color: var(--muted);
+    }
+    #status.error { color: #ff5555; }
+    textarea {
+      width: 100%;
+      height: 120px;
+      background: var(--panel);
+      color: var(--accent);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      font-family: inherit;
+      font-size: 15px;
+      padding: 12px;
+      resize: vertical;
+      outline: none;
+    }
+    textarea:focus { border-color: var(--accent); }
+    .controls {
+      margin: 10px 0;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      background: var(--panel);
+      padding: 10px 12px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+    }
+    button, select, input[type="number"] {
+      background: #232730;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      padding: 6px 11px;
+      cursor: pointer;
+      font-family: inherit;
+      font-size: 13px;
+    }
+    input[type="number"] {
+      width: 65px;
+      cursor: text;
+    }
+    button:hover, select:hover { background: #2f3542; }
+    button.primary {
+      background: #1b4d16;
+      border-color: var(--accent);
+      color: #fff;
+      font-weight: bold;
+    }
+    button.primary:hover { background: #24661d; }
+    label {
+      font-size: 13px;
+      color: var(--muted);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    #counter {
+      margin-left: auto;
+      font-size: 14px;
+      color: var(--accent);
+    }
+    .presets {
+      margin-bottom: 10px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+    .presets span {
+      font-size: 13px;
+      color: var(--muted);
+    }
+    .preset-btn {
+      font-size: 12px;
+      padding: 5px 10px;
+    }
+    canvas {
+      width: 100%;
+      height: 256px;
+      background: #000;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      display: block;
+      image-rendering: pixelated;
+    }
+    #consoleOut {
+      display: none;
+      background: #000;
+      color: var(--accent);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 12px;
+      margin-top: 10px;
+      font-size: 13px;
+      line-height: 1.25;
+      overflow-x: auto;
+      white-space: pre;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>🎵 Bytebeat Player</h1>
+      <span id="status">Готов к запуску</span>
+    </header>
+
+    <textarea id="formula" spellcheck="false" placeholder="Введите формулу от t...">a=t%125&t>>8|t>>4|t*t>>8&t>>8,
+[(a-1.556),(a-0.885)]</textarea>
+
+    <div class="controls">
+      <button id="playBtn" class="primary">▶ Play</button>
+      <button id="pauseBtn">❚❚ Pause</button>
+      <button id="stopBtn">■ Stop</button>
+
+      <label>Режим:
+        <select id="mode">
+          <option value="bytebeat" selected>Bytebeat (0..255)</option>
+          <option value="signed">Signed (-128..127)</option>
+          <option value="floatbeat">Floatbeat (-1..1)</option>
+        </select>
+      </label>
+
+      <label>Частота:
+        <select id="rate">
+          <option value="4000">4000 Hz</option>
+          <option value="8000" selected>8000 Hz</option>
+          <option value="11025">11025 Hz</option>
+          <option value="16000">16000 Hz</option>
+          <option value="22050">22050 Hz</option>
+          <option value="30000">30000 Hz</option>
+          <option value="44100">44100 Hz</option>
+          <option value="48000">48000 Hz</option>
+          <option value="56015">56015 Hz</option>
+          <option value="64000">64000 Hz</option>
+          <option value="85000">85000 Hz</option>
+          <option value="100000">100000 Hz</option>
+          <option value="120000">120000 Hz</option>
+        </select>
+      </label>
+
+      <label title="Без сглаживания (Sample-and-Hold): сохраняет звонкие высокие гармоники на 8 kHz без мыльного Low-Pass фильтра браузера">
+        <input type="checkbox" id="crispMode" checked> Чёткий звук (без LP)
+      </label>
+
+      <button id="shareBtn" title="Скопировать ссылку с текущей формулой">🔗 Ссылка</button>
+      <span id="counter">t = 0</span>
+    </div>
+
+    <div class="controls">
+      <label>Вид:
+        <select id="visMode">
+          <option value="diagram">Diagram</option>
+          <option value="combined" selected>Combined</option>
+          <option value="waveform">Waveform</option>
+          <option value="fft">FFT</option>
+          <option value="point">Point</option>
+        </select>
+      </label>
+
+      <label>Зум:
+        <select id="zoom">
+          <option value="1">1x</option>
+          <option value="2">1/2x</option>
+          <option value="4">1/4x</option>
+          <option value="8">1/8x</option>
+          <option value="16">1/16x</option>
+          <option value="32">1/32x</option>
+          <option value="64" selected>1/64x</option>
+          <option value="128">1/128x</option>
+          <option value="256">1/256x</option>
+          <option value="512">1/512x</option>
+        </select>
+      </label>
+
+      <label style="margin-left: auto;">WAV (сек):
+        <input type="number" id="duration" value="15" min="1" max="300">
+      </label>
+      <button id="exportBtn">💾 Скачать WAV</button>
+    </div>
+
+    <div class="presets">
+      <span>Пресеты:</span>
+      <button class="preset-btn" data-code="a=t%125&t>>8|t>>4|t*t>>8&t>>8,
+[(a-1.556),(a-0.885)]" data-rate="8000" data-mode="bytebeat">Стерео бит (a=...)</button>
+      <button class="preset-btn" data-code="g=x=>x&&g(x-1)+sin(t*x*PI/256)*(-t/x>>5&255)/256,T=x=>{throw x},t&8191?g(8)/8:T('
+'+`  ${t>>13}
+`+Array.from({length:8},(_,i)=>i+1).map(X=>String(X % 100).padStart(2, '0')+Array.from({length:32},(_,i)=>(((t>>13)+i)%(X)==0?'@':' ')).reduce((a,b)=>a+b)).reduce((a,b)=>a+'
+'+b))" data-rate="8000" data-mode="floatbeat">Console ASCII (@)</button>
+      <button class="preset-btn" data-code="t^2&t>>6" data-rate="8000" data-mode="bytebeat">Треугольник Серпинского</button>
+      <button class="preset-btn" data-code="t*(t>>5|t>>8)" data-rate="8000" data-mode="bytebeat">Ретро-арпеджио</button>
+      <button class="preset-btn" data-code="t+100*sin(t/5E3)" data-rate="8000" data-mode="bytebeat">Синусоида (sin)</button>
+    </div>
+
+    <canvas id="scope" width="768" height="256"></canvas>
+    <pre id="consoleOut"></pre>
+  </div>
+
+  <script>
+    let audioCtx = null;
+    let node = null;
+    let analyser = null;
+    let fftData = null;
+    let animId = null;
+    let t = 0;
+    let playStartTime = 0;
+    let playStartT = 0;
+    let samplePhase = 0;
+    let isPlaying = false;
+    let fn = null;
+    let lastConsoleMsg = '';
+    let pendingConsoleMsg = null;
+
+    // Текущие удерживаемые сэмплы (Zero-Order Hold для чистого звонкого звука без мыла)
+    let holdByteL = 128;
+    let holdByteR = 128;
+    let holdSampleL = 0;
+    let holdSampleR = 0;
+
+    const HISTORY_SIZE = 524288;
+    const histL = new Uint8Array(HISTORY_SIZE);
+    const histR = new Uint8Array(HISTORY_SIZE);
+    let histHead = 0;
+
+    const formulaEl = document.getElementById('formula');
+    const rateEl = document.getElementById('rate');
+    const modeEl = document.getElementById('mode');
+    const crispModeEl = document.getElementById('crispMode');
+    const visModeEl = document.getElementById('visMode');
+    const zoomEl = document.getElementById('zoom');
+    const durationEl = document.getElementById('duration');
+    const counterEl = document.getElementById('counter');
+    const statusEl = document.getElementById('status');
+    const consoleOutEl = document.getElementById('consoleOut');
+    const canvas = document.getElementById('scope');
+    const ctx = canvas.getContext('2d');
+
+    const W = canvas.width;
+    const H = canvas.height;
+    const imgData = ctx.createImageData(W, H);
+    const pixels = imgData.data;
+
+    function compileFormula() {
+      const code = formulaEl.value.trim();
+      if (!code) return false;
+      try {
+        let compiled;
+        try {
+          compiled = new Function('t', `with (Math) { return (\n${code}\n); }`);
+        } catch {
+          const lines = code.split(/\n|;/).map(s => s.trim()).filter(Boolean);
+          const last = lines.pop();
+          const body = lines.length ? lines.join(';\n') + ';\n' : '';
+          compiled = new Function('t', `with (Math) {\n${body}return (${last});\n}`);
+        }
+        try {
+          compiled(0);
+        } catch (testErr) {
+          if (typeof testErr !== 'string') throw testErr;
+        }
+        fn = compiled;
+        statusEl.textContent = isPlaying ? 'Воспроизведение...' : 'Формула корректна';
+        statusEl.className = '';
+        if (!isPlaying) renderVisuals(t);
+        return true;
+      } catch (e) {
+        statusEl.textContent = 'Ошибка в формуле: ' + e.message;
+        statusEl.className = 'error';
+        return false;
+      }
+    }
+
+    function toNormAndByte(raw, mode) {
+      if (Number.isNaN(raw) || !Number.isFinite(raw)) raw = 0;
+      if (mode === 'bytebeat') {
+        const b = raw & 255;
+        return [(b / 127.5) - 1, b];
+      } else if (mode === 'signed') {
+        const b = (raw + 128) & 255;
+        return [(b / 127.5) - 1, b];
+      } else {
+        // В Floatbeat передаём точный float (-1..1) без 8-битной ступенчатости!
+        const s = Math.max(-1, Math.min(1, raw));
+        const b = Math.floor((s + 1) * 127.5);
+        return [s, b];
+      }
+    }
+
+    function evalFull(sampleT, mode, captureConsole = false) {
+      let res = 0;
+      try {
+        res = fn(sampleT);
+      } catch (err) {
+        if (captureConsole && typeof err === 'string') {
+          pendingConsoleMsg = err;
+        }
+      }
+      if (Array.isArray(res)) {
+        const [sL, bL] = toNormAndByte(res[0], mode);
+        const [sR, bR] = res.length > 1 ? toNormAndByte(res[1], mode) : [sL, bL];
+        return [sL, sR, bL, bR];
+      }
+      const [sM, bM] = toNormAndByte(res, mode);
+      return [sM, sM, bM, bM];
+    }
+
+    function getSampleAt(sampleT, mode) {
+      if (sampleT < 0) return [128, 128];
+      if (isPlaying && sampleT <= histHead && (histHead - sampleT) < HISTORY_SIZE) {
+        const idx = sampleT & (HISTORY_SIZE - 1);
+        return [histL[idx], histR[idx]];
+      }
+      const [, , bL, bR] = evalFull(sampleT, mode, false);
+      return [bL, bR];
+    }
+
+    function clearBuffer() {
+      for (let i = 0; i < pixels.length; i += 4) {
+        pixels[i] = 0;
+        pixels[i + 1] = 0;
+        pixels[i + 2] = 0;
+        pixels[i + 3] = 255;
+      }
+    }
+
+    function renderVisuals(smoothT) {
+      if (!fn) return;
+      const vMode = visModeEl.value;
+      const step = parseInt(zoomEl.value, 10);
+      const mode = modeEl.value;
+
+      if (vMode === 'fft') {
+        ctx.fillStyle = '#000';
+        ctx.fillRect(0, 0, W, H);
+        if (!analyser || !fftData) return;
+
+        analyser.getByteFrequencyData(fftData);
+        const barCount = Math.min(fftData.length, 256);
+        const barW = W / barCount;
+
+        for (let i = 0; i < barCount; i++) {
+          const val = fftData[i];
+          const barH = (val / 255) * H;
+          ctx.fillStyle = `rgb(${Math.min(255, val + 40)}, ${Math.min(255, 80 + val)}, 255)`;
+          ctx.fillRect(i * barW, H - barH, Math.max(1, barW - 1), barH);
+        }
+        return;
+      }
+
+      clearBuffer();
+
+      const headT = Math.floor(smoothT);
+      const windowSamples = W * step;
+      const leftEdgeT = headT - windowSamples;
+
+      if (vMode === 'diagram' || vMode === 'combined') {
+        for (let x = 0; x < W; x++) {
+          const colBaseT = leftEdgeT + x * step;
+          if (colBaseT < 0) continue;
+          const subStep = step >= 256 ? Math.floor(step / 256) : 1;
+
+          for (let y = 0; y < 256; y++) {
+            const sampleIndex = colBaseT + y * subStep;
+            const [valL, valR] = getSampleAt(sampleIndex, mode);
+            const idx = (y * W + x) * 4;
+
+            if (vMode === 'combined') {
+              pixels[idx] = valL >> 1;
+              pixels[idx + 1] = (valL + valR) >> 2;
+              pixels[idx + 2] = valR;
+            } else {
+              pixels[idx] = valL >> 1;
+              pixels[idx + 1] = (valL + valR) >> 1;
+              pixels[idx + 2] = valR >> 1;
+            }
+          }
+        }
+      }
+
+      if (vMode === 'waveform' || vMode === 'combined') {
+        let prevYL = null;
+        let prevYR = null;
+
+        const drawSeg = (x, y0, y1, r, g, b) => {
+          const minY = Math.min(y0, y1);
+          const maxY = Math.max(y0, y1);
+          for (let py = minY; py <= maxY; py++) {
+            if (py < 0 || py >= H) continue;
+            const idx = (py * W + x) * 4;
+            pixels[idx] = Math.max(pixels[idx], r);
+            pixels[idx + 1] = Math.max(pixels[idx + 1], g);
+            pixels[idx + 2] = Math.max(pixels[idx + 2], b);
+          }
+        };
+
+        for (let x = 0; x < W; x++) {
+          const sampleIndex = leftEdgeT + x * step;
+          if (sampleIndex < 0) continue;
+          const [valL, valR] = getSampleAt(sampleIndex, mode);
+          const yL = 255 - valL;
+          const yR = 255 - valR;
+
+          if (valL === valR) {
+            const c = vMode === 'combined' ? [255, 255, 255] : [74, 246, 38];
+            drawSeg(x, prevYL ?? yL, yL, c[0], c[1], c[2]);
+          } else {
+            drawSeg(x, prevYL ?? yL, yL, 255, 90, 90);
+            drawSeg(x, prevYR ?? yR, yR, 80, 220, 255);
+          }
+          prevYL = yL;
+          prevYR = yR;
+        }
+      }
+
+      if (vMode === 'point') {
+        for (let x = 1; x < W; x++) {
+          const sampleIndex = leftEdgeT + x * step;
+          const prevSampleIndex = sampleIndex - step;
+          if (prevSampleIndex < 0) continue;
+
+          const [valL, valR] = getSampleAt(sampleIndex, mode);
+          const [prevL, prevR] = getSampleAt(prevSampleIndex, mode);
+
+          const plotDot = (val, r, g, b) => {
+            const y = 255 - val;
+            for (let dy = -1; dy <= 1; dy++) {
+              for (let dx = -1; dx <= 1; dx++) {
+                const px = x + dx;
+                const py = y + dy;
+                if (px >= 0 && px < W && py >= 0 && py < H) {
+                  const idx = (py * W + px) * 4;
+                  pixels[idx] = Math.max(pixels[idx], r);
+                  pixels[idx + 1] = Math.max(pixels[idx + 1], g);
+                  pixels[idx + 2] = Math.max(pixels[idx + 2], b);
+                }
+              }
+            }
+          };
+
+          if (valL !== prevL) plotDot(valL, valL === valR ? 74 : 255, valL === valR ? 246 : 90, valL === valR ? 38 : 90);
+          if (valR !== prevR && valR !== valL) plotDot(valR, 80, 220, 255);
+        }
+      }
+
+      ctx.putImageData(imgData, 0, 0);
+    }
+
+    function animationLoop() {
+      if (!isPlaying || !audioCtx) return;
+
+      const targetRate = parseInt(rateEl.value, 10);
+      const elapsedSec = Math.max(0, audioCtx.currentTime - playStartTime);
+      const smoothT = playStartT + elapsedSec * targetRate;
+      const displayT = Math.min(t, Math.floor(smoothT));
+
+      renderVisuals(displayT);
+      counterEl.textContent = `t = ${displayT}`;
+
+      if (pendingConsoleMsg !== null && pendingConsoleMsg !== lastConsoleMsg) {
+        lastConsoleMsg = pendingConsoleMsg;
+        consoleOutEl.style.display = 'block';
+        consoleOutEl.textContent = lastConsoleMsg;
+      }
+      animId = requestAnimationFrame(animationLoop);
+    }
+
+    function stopAudio() {
+      isPlaying = false;
+      if (animId) { cancelAnimationFrame(animId); animId = null; }
+      if (node) { node.disconnect(); node = null; }
+      if (analyser) { analyser.disconnect(); analyser = null; }
+      if (audioCtx) { audioCtx.close(); audioCtx = null; }
+      t = 0;
+      histHead = 0;
+      samplePhase = 0;
+      lastConsoleMsg = '';
+      pendingConsoleMsg = null;
+      consoleOutEl.style.display = 'none';
+      consoleOutEl.textContent = '';
+      counterEl.textContent = 't = 0';
+      statusEl.textContent = 'Остановлено';
+      statusEl.className = '';
+      renderVisuals(0);
+    }
+
+    function pauseAudio() {
+      if (!audioCtx) return;
+      if (isPlaying) {
+        audioCtx.suspend();
+        isPlaying = false;
+        if (animId) { cancelAnimationFrame(animId); animId = null; }
+        statusEl.textContent = 'Пауза';
+      } else {
+        playStartTime = audioCtx.currentTime;
+        playStartT = t;
+        audioCtx.resume();
+        isPlaying = true;
+        statusEl.textContent = 'Воспроизведение...';
+        animationLoop();
+      }
+    }
+
+    function startAudio() {
+      if (audioCtx && !isPlaying) {
+        playStartTime = audioCtx.currentTime;
+        playStartT = t;
+        audioCtx.resume();
+        isPlaying = true;
+        statusEl.textContent = 'Воспроизведение...';
+        animationLoop();
+        return;
+      }
+      stopAudio();
+      if (!compileFormula()) return;
+
+      const targetRate = parseInt(rateEl.value, 10);
+      const useCrisp = crispModeEl.checked;
+
+      // ГЛАВНОЕ ИСПРАВЛЕНИЕ ЗВУКА:
+      // Если включён "Чёткий звук (без LP)", мы НЕ создаём AudioContext на 8000 Hz
+      // (иначе браузер накладывает жёсткий Low-Pass фильтр на 3.5 кГц, делая звук глухим как по телефону).
+      // Вместо этого AudioContext работает на нативной частоте карты (48000 Hz) с удержанием сэмпла (Zero-Order Hold),
+      // сохраняя кристально чистые и звонкие гармоники!
+      if (useCrisp) {
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      } else {
+        try {
+          audioCtx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: targetRate });
+        } catch {
+          audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        }
+      }
+
+      const actualRate = audioCtx.sampleRate;
+      const ratio = targetRate / actualRate;
+
+      node = audioCtx.createScriptProcessor(1024, 0, 2);
+      analyser = audioCtx.createAnalyser();
+      analyser.fftSize = 512;
+      fftData = new Uint8Array(analyser.frequencyBinCount);
+
+      // Инициализируем первый сэмпл t=0
+      const [initSL, initSR, initBL, initBR] = evalFull(0, modeEl.value, true);
+      holdSampleL = initSL;
+      holdSampleR = initSR;
+      holdByteL = initBL;
+      holdByteR = initBR;
+      histL[0] = initBL;
+      histR[0] = initBR;
+      t = 1;
+      histHead = 0;
+      samplePhase = 0;
+
+      playStartTime = audioCtx.currentTime;
+      playStartT = 0;
+      isPlaying = true;
+      statusEl.textContent = `Воспроизведение (${targetRate} Hz -> ${actualRate} Hz)...`;
+
+      node.onaudioprocess = (e) => {
+        if (!isPlaying) return;
+        const outL = e.outputBuffer.getChannelData(0);
+        const outR = e.outputBuffer.getChannelData(1);
+        const mode = modeEl.value;
+
+        for (let i = 0; i < outL.length; i++) {
+          outL[i] = holdSampleL;
+          outR[i] = holdSampleR;
+
+          samplePhase += ratio;
+          const stepT = Math.floor(samplePhase);
+          if (stepT > 0) {
+            for (let s = 0; s < stepT; s++) {
+              const [sL, sR, bL, bR] = evalFull(t, mode, true);
+              const curIdx = t & (HISTORY_SIZE - 1);
+              histL[curIdx] = bL;
+              histR[curIdx] = bR;
+              holdSampleL = sL;
+              holdSampleR = sR;
+              holdByteL = bL;
+              holdByteR = bR;
+              t++;
+            }
+            histHead = t - 1;
+            samplePhase -= stepT;
+          }
+        }
+      };
+
+      node.connect(analyser);
+      analyser.connect(audioCtx.destination);
+      animationLoop();
+    }
+
+    function exportWav() {
+      if (!compileFormula()) return;
+
+      const sampleRate = parseInt(rateEl.value, 10);
+      const mode = modeEl.value;
+      const seconds = Math.max(1, Math.min(300, parseInt(durationEl.value, 10) || 15));
+      const numFrames = sampleRate * seconds;
+
+      let testRes = 0;
+      try { testRes = fn(1); } catch {}
+      const isStereo = Array.isArray(testRes);
+      const numChannels = isStereo ? 2 : 1;
+      const dataSize = numFrames * numChannels;
+
+      const buffer = new ArrayBuffer(44 + dataSize);
+      const view = new DataView(buffer);
+
+      const writeStr = (offset, str) => {
+        for (let i = 0; i < str.length; i++) {
+          view.setUint8(offset + i, str.charCodeAt(i));
+        }
+      };
+
+      writeStr(0, 'RIFF');
+      view.setUint32(4, 36 + dataSize, true);
+      writeStr(8, 'WAVE');
+      writeStr(12, 'fmt ');
+      view.setUint32(16, 16, true);
+      view.setUint16(20, 1, true);
+      view.setUint16(22, numChannels, true);
+      view.setUint32(24, sampleRate, true);
+      view.setUint32(28, sampleRate * numChannels, true);
+      view.setUint16(32, numChannels, true);
+      view.setUint16(34, 8, true);
+      writeStr(36, 'data');
+      view.setUint32(40, dataSize, true);
+
+      const samples = new Uint8Array(buffer, 44, dataSize);
+      if (isStereo) {
+        for (let i = 0; i < numFrames; i++) {
+          const [, , bL, bR] = evalFull(i, mode, false);
+          samples[i * 2] = bL;
+          samples[i * 2 + 1] = bR;
+        }
+      } else {
+        for (let i = 0; i < numFrames; i++) {
+          samples[i] = evalFull(i, mode, false)[2];
+        }
+      }
+
+      const blob = new Blob([buffer], { type: 'audio/wav' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `bytebeat_${isStereo ? 'stereo' : 'mono'}_${sampleRate}Hz_${seconds}s.wav`;
+      a.click();
+      URL.revokeObjectURL(url);
+
+      statusEl.textContent = `Файл WAV (${isStereo ? 'Стерео' : 'Моно'}, ${seconds} сек) сохранён!`;
+    }
+
+    function loadFromHash() {
+      if (location.hash.length > 1) {
+        try {
+          const data = JSON.parse(decodeURIComponent(atob(location.hash.slice(1))));
+          if (data.c) formulaEl.value = data.c;
+          if (data.r) rateEl.value = data.r;
+          if (data.m) modeEl.value = data.m;
+          if (data.v) visModeEl.value = data.v;
+          if (data.z) zoomEl.value = data.z;
+          if (typeof data.crisp === 'boolean') crispModeEl.checked = data.crisp;
+        } catch {}
+      }
+    }
+
+    document.getElementById('playBtn').onclick = startAudio;
+    document.getElementById('pauseBtn').onclick = pauseAudio;
+    document.getElementById('stopBtn').onclick = stopAudio;
+    document.getElementById('exportBtn').onclick = exportWav;
+    formulaEl.oninput = compileFormula;
+    rateEl.onchange = () => { if (isPlaying) startAudio(); };
+    crispModeEl.onchange = () => { if (isPlaying) startAudio(); };
+    visModeEl.onchange = () => renderVisuals(t);
+    zoomEl.onchange = () => renderVisuals(t);
+    modeEl.onchange = () => renderVisuals(t);
+
+    document.querySelectorAll('.preset-btn').forEach(btn => {
+      btn.onclick = () => {
+        formulaEl.value = btn.dataset.code;
+        rateEl.value = btn.dataset.rate;
+        modeEl.value = btn.dataset.mode;
+        startAudio();
+      };
+    });
+
+    document.getElementById('shareBtn').onclick = () => {
+      const payload = btoa(encodeURIComponent(JSON.stringify({
+        c: formulaEl.value,
+        r: rateEl.value,
+        m: modeEl.value,
+        v: visModeEl.value,
+        z: zoomEl.value,
+        crisp: crispModeEl.checked
+      })));
+      location.hash = payload;
+      navigator.clipboard?.writeText(location.href);
+      statusEl.textContent = 'Ссылка скопирована в буфер обмена!';
+    };
+
+    loadFromHash();
+    compileFormula();
+  </script>
+</body>
+</html>
 
